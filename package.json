@@ -1,0 +1,35 @@
+{
+  "name": "trilium-quick-search",
+  "version": "0.1.0",
+  "description": "Enhanced quick search plugin for TriliumNext 0.108.0+ with Chinese, Pinyin, initials, mixed, and fuzzy title search.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "tsx scripts/build.ts",
+    "build:zip": "tsx scripts/build.ts",
+    "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\""
+  },
+  "keywords": [
+    "trilium",
+    "triliumnext",
+    "plugin",
+    "quick-search",
+    "pinyin",
+    "chinese"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "pinyin-pro": "^3.26.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "esbuild": "^0.25.0",
+    "jszip": "^3.10.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5"
+  }
+}
