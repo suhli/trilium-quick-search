@@ -1,5 +1,5 @@
 export const PLUGIN_ID = "trilium-quick-search";
-export const PLUGIN_VERSION = "0.1.1";
+export const PLUGIN_VERSION = "0.1.2";
 export const TARGET_TRILIUM_VERSION = "0.108.0";
 
 export const DEFAULT_LAUNCHER_ID = "tqsQuickSearch";

@@ -644,7 +644,7 @@ export class QuickSearchModal {
 
     const hints = document.createElement("div");
     hints.className = "tqs-hints";
-    for (const label of [
+    for (const hint of [
       strings.hintSelect,
       strings.hintOpen,
       strings.hintNewTab,
@@ -653,7 +653,11 @@ export class QuickSearchModal {
     ]) {
       const span = document.createElement("span");
       span.className = "tqs-hint";
-      span.textContent = label;
+      const kbd = document.createElement("kbd");
+      kbd.className = "tqs-kbd";
+      kbd.textContent = hint.keys;
+      span.appendChild(kbd);
+      span.appendChild(document.createTextNode(hint.label));
       hints.appendChild(span);
     }
 

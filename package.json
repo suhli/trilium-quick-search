@@ -1,6 +1,6 @@
 {
   "name": "trilium-quick-search",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Enhanced quick search plugin for TriliumNext 0.108.0+ with Chinese, Pinyin, initials, mixed, and fuzzy title search.",
   "type": "module",
   "private": true,

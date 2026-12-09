@@ -2,7 +2,7 @@
 
 [中文文档](./README.md)
 
-**Trilium Quick Search** (`trilium-quick-search` `v0.1.1`) is an enhanced quick note-title search plugin for **TriliumNext `0.108.0` and newer**. Built exclusively on Trilium's native Script, Widget (`#widget`), Script Launcher, and Promoted Attributes mechanisms, it provides a standalone Jump-to-Note-style modal with Chinese, case-insensitive English, full Pinyin, Pinyin initials, mixed, fuzzy, and polyphone title search.
+**Trilium Quick Search** (`trilium-quick-search` `v0.1.2`) is an enhanced quick note-title search plugin for **TriliumNext `0.108.0` and newer**. Built exclusively on Trilium's native Script, Widget (`#widget`), Script Launcher, and Promoted Attributes mechanisms, it provides a standalone Jump-to-Note-style modal with Chinese, case-insensitive English, full Pinyin, Pinyin initials, mixed, fuzzy, and polyphone title search.
 
 - **Zero Trilium forks, zero core edits, zero hooks into native search, zero database schema changes, and zero metadata written to user notes.**
 - **100% offline runtime**: `pinyin-pro` and all dependencies are bundled locally with no CDN or external network requests.
@@ -37,9 +37,9 @@
 
 ### 2.1 Import the Plugin ZIP
 
-1. Download `trilium-quick-search-v0.1.1.zip` from GitHub Releases (or build locally via `pnpm run build` to generate it under `dist/`).
+1. Download `trilium-quick-search-v0.1.2.zip` from GitHub Releases (or build locally via `pnpm run build` to generate it under `dist/`).
 2. In Trilium's note tree, right-click any parent folder and select **Import into note**.
-3. Choose `trilium-quick-search-v0.1.1.zip`.
+3. Choose `trilium-quick-search-v0.1.2.zip`.
 4. **Important**: **Uncheck `Safe import`** in the import dialog (Trilium's safe import strips `#widget` and executable script attributes), then click **Import**.
 
 Importing creates the complete `Trilium Quick Search` subtree automatically — no manual script creation or copy-pasting required:
@@ -201,8 +201,8 @@ pnpm run build
 Build outputs are written to `dist/` (kept separate from `src/`):
 
 - `dist/scripts/*.js` — compiled Trilium frontend/backend bundles
-- `dist/trilium-quick-search-v0.1.1.zip` — ready-to-import Trilium ZIP archive
-- `dist/trilium-quick-search-v0.1.1.zip.sha256` — SHA256 checksum
+- `dist/trilium-quick-search-v0.1.2.zip` — ready-to-import Trilium ZIP archive
+- `dist/trilium-quick-search-v0.1.2.zip.sha256` — SHA256 checksum
 
 ### Automated Releases (GitHub Actions)
 

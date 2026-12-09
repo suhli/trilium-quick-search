@@ -23,11 +23,11 @@ export interface UiStrings {
   badgeCloned: (count: number) => string;
   badgeArchived: string;
   badgeProtected: string;
-  hintSelect: string;
-  hintOpen: string;
-  hintNewTab: string;
-  hintBgTab: string;
-  hintClose: string;
+  hintSelect: { keys: string; label: string };
+  hintOpen: { keys: string; label: string };
+  hintNewTab: { keys: string; label: string };
+  hintBgTab: { keys: string; label: string };
+  hintClose: { keys: string; label: string };
   notReadyNotice: string;
   openErrorPrefix: string;
 }
@@ -78,11 +78,11 @@ export function getUiStrings(locale: ResolvedLocale, isMac: boolean): UiStrings 
       badgeCloned: (count) => `克隆×${count}`,
       badgeArchived: "已归档",
       badgeProtected: "受保护",
-      hintSelect: "↑↓ 选择",
-      hintOpen: "Enter 打开",
-      hintNewTab: `${mod}+Enter 新标签页`,
-      hintBgTab: `${modShift}+Enter / 中键 后台打开`,
-      hintClose: "Esc 关闭",
+      hintSelect: { keys: "↑↓", label: "选择" },
+      hintOpen: { keys: "Enter", label: "打开" },
+      hintNewTab: { keys: `${mod}+Enter`, label: "新标签页" },
+      hintBgTab: { keys: `${modShift}+Enter / 中键`, label: "后台打开" },
+      hintClose: { keys: "Esc", label: "关闭" },
       notReadyNotice: "Trilium Quick Search 尚未完成初始化，请刷新页面 (Ctrl+R) 后重试。",
       openErrorPrefix: "打开笔记失败："
     };
@@ -113,11 +113,11 @@ export function getUiStrings(locale: ResolvedLocale, isMac: boolean): UiStrings 
     badgeCloned: (count) => `Cloned×${count}`,
     badgeArchived: "Archived",
     badgeProtected: "Protected",
-    hintSelect: "↑↓ Navigate",
-    hintOpen: "Enter Open",
-    hintNewTab: `${mod}+Enter New Tab`,
-    hintBgTab: `${modShift}+Enter / Middle Click Background`,
-    hintClose: "Esc Close",
+    hintSelect: { keys: "↑↓", label: "Navigate" },
+    hintOpen: { keys: "Enter", label: "Open" },
+    hintNewTab: { keys: `${mod}+Enter`, label: "New Tab" },
+    hintBgTab: { keys: `${modShift}+Enter / Middle Click`, label: "Background" },
+    hintClose: { keys: "Esc", label: "Close" },
     notReadyNotice: "Trilium Quick Search is not initialized yet. Please reload Trilium (Ctrl+R).",
     openErrorPrefix: "Failed to open note: "
   };

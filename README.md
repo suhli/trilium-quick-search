@@ -2,7 +2,7 @@
 
 [English Documentation](./README.en.md)
 
-**Trilium Quick Search**（`trilium-quick-search` `v0.1.1`）是一款面向 **TriliumNext `0.108.0` 及后续版本** 的增强型笔记标题快速搜索插件。基于 Trilium 原生 Script、Widget（`#widget`）、Script Launcher 与 Promoted Attributes 机制构建，提供类原生 Jump to Note 风格的独立快速搜索弹窗，支持中文、英文、拼音全拼、拼音首字母、中英数混合、模糊匹配及多音字搜索。
+**Trilium Quick Search**（`trilium-quick-search` `v0.1.2`）是一款面向 **TriliumNext `0.108.0` 及后续版本** 的增强型笔记标题快速搜索插件。基于 Trilium 原生 Script、Widget（`#widget`）、Script Launcher 与 Promoted Attributes 机制构建，提供类原生 Jump to Note 风格的独立快速搜索弹窗，支持中文、英文、拼音全拼、拼音首字母、中英数混合、模糊匹配及多音字搜索。
 
 - **不 fork Trilium，不修改 Trilium 源码，不 Hook 原生搜索组件，不修改数据库结构，不向用户笔记写入任何拼音标签或索引数据。**
 - **完全离线运行**：`pinyin-pro` 等依赖全部本地打包，不依赖 CDN 或第三方网络服务。
@@ -37,9 +37,9 @@
 
 ### 2.1 导入插件 ZIP
 
-1. 从 GitHub Releases 下载最新发布的 `trilium-quick-search-v0.1.1.zip`（或本地执行 `pnpm run build` 在 `dist/` 目录生成）。
+1. 从 GitHub Releases 下载最新发布的 `trilium-quick-search-v0.1.2.zip`（或本地执行 `pnpm run build` 在 `dist/` 目录生成）。
 2. 在 Trilium 笔记树中右键任意父节点（例如你的插件或工具目录），选择 **Import into note（导入到笔记）**。
-3. 选择 `trilium-quick-search-v0.1.1.zip`。
+3. 选择 `trilium-quick-search-v0.1.2.zip`。
 4. **重要**：在导入弹窗中**取消勾选 `Safe import`（安全导入）**（Trilium 的安全导入会剥离 `#widget` 与脚本执行能力），然后点击 **Import**。
 
 导入后会生成完整的 `Trilium Quick Search` 插件子树，无需手动创建脚本笔记或复制粘贴 JavaScript：
@@ -201,8 +201,8 @@ pnpm run build
 构建产物位于 `dist/`（源码与产物完全分离）：
 
 - `dist/scripts/*.js`：打包后的各 Trilium 脚本源码
-- `dist/trilium-quick-search-v0.1.1.zip`：可直接导入 TriliumNext 的插件安装包
-- `dist/trilium-quick-search-v0.1.1.zip.sha256`：校验文件
+- `dist/trilium-quick-search-v0.1.2.zip`：可直接导入 TriliumNext 的插件安装包
+- `dist/trilium-quick-search-v0.1.2.zip.sha256`：校验文件
 
 ### 自动发布（GitHub Actions）
 
