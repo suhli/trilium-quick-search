@@ -17,6 +17,9 @@ export interface UiStrings {
   clearHistoryTitle: string;
   clearHistoryDone: string;
   duplicateWarning: string;
+  launcherMissingBanner: string;
+  addLauncherButton: string;
+  addLauncherDone: string;
   badgeCloned: (count: number) => string;
   badgeArchived: string;
   badgeProtected: string;
@@ -68,6 +71,10 @@ export function getUiStrings(locale: ResolvedLocale, isMac: boolean): UiStrings 
       clearHistoryTitle: "清除最近打开历史",
       clearHistoryDone: "已清除插件最近打开历史",
       duplicateWarning: "检测到多个插件副本，请运行「Setup & Upgrade Plugin」完成升级清理。",
+      launcherMissingBanner:
+        "尚未添加到左侧快捷入口栏（当前通过内置默认快捷键 Ctrl+Shift+J 唤起；添加后可在「配置快捷入口栏」修改快捷键）。",
+      addLauncherButton: "添加到快捷入口栏",
+      addLauncherDone: "已添加到左侧快捷入口栏！可在「配置快捷入口栏」中修改图标和快捷键。",
       badgeCloned: (count) => `克隆×${count}`,
       badgeArchived: "已归档",
       badgeProtected: "受保护",
@@ -98,6 +105,11 @@ export function getUiStrings(locale: ResolvedLocale, isMac: boolean): UiStrings 
     clearHistoryDone: "Plugin recent history cleared",
     duplicateWarning:
       'Multiple plugin copies detected. Run "Setup & Upgrade Plugin" to clean up and migrate.',
+    launcherMissingBanner:
+      'Not added to Launchbar yet (using default shortcut Ctrl+Shift+J; add to Launchbar to customize shortcut in "Configure Launchbar").',
+    addLauncherButton: "Add to Launchbar",
+    addLauncherDone:
+      'Added to Launchbar! Customize its icon and shortcut in "Configure Launchbar".',
     badgeCloned: (count) => `Cloned×${count}`,
     badgeArchived: "Archived",
     badgeProtected: "Protected",

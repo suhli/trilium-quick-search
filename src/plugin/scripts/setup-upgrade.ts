@@ -6,6 +6,7 @@ import {
   LABEL_PLUGIN_ID,
   LABEL_PLUGIN_ROLE,
   LABEL_PLUGIN_VERSION,
+  LEGACY_LAUNCHER_IDS,
   PLUGIN_ID,
   PLUGIN_ROLES,
   PLUGIN_VERSION
@@ -53,7 +54,7 @@ function collectLaunchers(
         child.getOwnedLabelValue?.(LABEL_PLUGIN_ROLE) === PLUGIN_ROLES.LAUNCHER;
       const scriptTarget = child.getOwnedRelationValue?.("script") ?? null;
       const matchesAction = Boolean(scriptTarget && knownActionNoteIds.has(scriptTarget));
-      const matchesId = child.noteId === DEFAULT_LAUNCHER_ID;
+      const matchesId = (LEGACY_LAUNCHER_IDS as readonly string[]).includes(child.noteId);
 
       if (hasPluginLabel || matchesAction || matchesId) {
         found.set(child.noteId, {
@@ -166,7 +167,7 @@ function runSetupAndUpgrade(api: TriliumBackendApi): Record<string, unknown> {
         launcherStatus = "updated_existing";
       }
     } else if (plan.needsCreateLauncher && typeof api.createOrUpdateLauncher === "function") {
-      api.createOrUpdateLauncher({
+      const createdRes = api.createOrUpdateLauncher({
         id: DEFAULT_LAUNCHER_ID,
         type: "script",
         title: "Quick Search",
@@ -174,8 +175,8 @@ function runSetupAndUpgrade(api: TriliumBackendApi): Record<string, unknown> {
         icon: DEFAULT_ICON,
         keyboardShortcut: DEFAULT_SHORTCUT,
         scriptNoteId: plan.canonicalLauncherActionNoteId
-      });
-      const created = api.getNote(DEFAULT_LAUNCHER_ID);
+      }) as { note?: TriliumBNote } | undefined;
+      const created = createdRes?.note ?? api.getNote(`al_${DEFAULT_LAUNCHER_ID}`);
       if (created && !created.isDeleted) {
         created.setLabel(LABEL_PLUGIN_ID, PLUGIN_ID);
         created.setLabel(LABEL_PLUGIN_ROLE, PLUGIN_ROLES.LAUNCHER);

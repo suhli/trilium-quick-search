@@ -16,6 +16,7 @@ export interface BackendSnapshotPayload {
   historyJson: string | null;
   historyNoteId: string | null;
   pluginRootNoteId: string | null;
+  launcherActionNoteIds: string[];
   duplicateInstallCount: number;
 }
 
@@ -45,6 +46,7 @@ export async function fetchBackendSnapshot(
       roleRoot: string,
       roleConfig: string,
       roleHistory: string,
+      roleLauncherAction: string,
       configKeys: string[]
     ): BackendSnapshotPayload => {
       const backendApi = (
@@ -160,6 +162,9 @@ export async function fetchBackendSnapshot(
 
       const configNote = findRoleNote(roleConfig);
       const historyNote = findRoleNote(roleHistory);
+      const launcherActionNoteIds = pluginNotes
+        .filter((n) => n.getOwnedLabelValue?.(labelRole) === roleLauncherAction)
+        .map((n) => n.noteId);
 
       const configAttrs: Record<string, string | null> = {};
       if (configNote) {
@@ -278,6 +283,7 @@ export async function fetchBackendSnapshot(
         historyJson,
         historyNoteId: historyNote ? historyNote.noteId : null,
         pluginRootNoteId: canonicalRoot ? canonicalRoot.noteId : null,
+        launcherActionNoteIds,
         duplicateInstallCount: roots.length
       };
     },
@@ -289,6 +295,7 @@ export async function fetchBackendSnapshot(
       PLUGIN_ROLES.ROOT,
       PLUGIN_ROLES.CONFIG,
       PLUGIN_ROLES.HISTORY,
+      PLUGIN_ROLES.LAUNCHER_ACTION,
       ALL_CONFIG_KEYS
     ]
   );

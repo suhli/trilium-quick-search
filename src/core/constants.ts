@@ -1,10 +1,12 @@
 export const PLUGIN_ID = "trilium-quick-search";
-export const PLUGIN_VERSION = "0.1.0";
+export const PLUGIN_VERSION = "0.1.1";
 export const TARGET_TRILIUM_VERSION = "0.108.0";
 
-export const DEFAULT_LAUNCHER_ID = "tqs_quick_search";
+export const DEFAULT_LAUNCHER_ID = "tqsQuickSearch";
+export const LEGACY_LAUNCHER_IDS = ["al_tqsQuickSearch", "al_tqs_quick_search", "tqsQuickSearch", "tqs_quick_search"] as const;
 export const DEFAULT_SHORTCUT = "ctrl+shift+j";
 export const DEFAULT_ICON = "bx-search-alt";
+export const FALLBACK_SHORTCUT_NAMESPACE = "tqsFallbackShortcut";
 
 export const LABEL_PLUGIN_ID = "tqsPluginId";
 export const LABEL_PLUGIN_ROLE = "tqsRole";

@@ -80,15 +80,14 @@ function buildRootNoteHtml(version: string): string {
     `<p>Enhanced quick title search plugin for TriliumNext (Chinese, full Pinyin, initials, mixed, fuzzy &amp; polyphone matching).</p>`,
     `<h2>启用与升级步骤 / Setup &amp; Upgrade</h2>`,
     `<ol>`,
-    `<li>确保导入 ZIP 时已取消勾选 <strong>Safe import（安全导入）</strong>。</li>`,
-    `<li>打开子节点 <strong>Setup &amp; Upgrade Plugin</strong>，点击右上角 <strong>Execute（运行）</strong>。首次安装会自动注册快捷入口（或提示手动添加）；升级安装会自动迁移旧配置、快捷键与最近打开历史，并清理旧版本副本。</li>`,
-    `<li>刷新界面（<code>Ctrl+R</code> / <code>Cmd+R</code>）使 <code>#widget</code> 生效。</li>`,
-    `<li>使用快捷键 <code>${DEFAULT_SHORTCUT}</code> 或点击左侧快捷入口栏图标打开搜索弹窗。</li>`,
+    `<li>确保导入 ZIP 时已取消勾选 <strong>Safe import（安全导入）</strong>，然后刷新界面（<code>Ctrl+R</code> / <code>Cmd+R</code>）。</li>`,
+    `<li>刷新后即可直接按 <code>${DEFAULT_SHORTCUT}</code> 唤起快速搜索弹窗（无需开启后端脚本即可开箱使用）。</li>`,
+    `<li>如需在左侧快捷入口栏显示图标并自定义快捷键：可在弹窗顶部点击 <strong>添加到快捷入口栏</strong>，或在开启后端脚本后运行子节点 <strong>Setup &amp; Upgrade Plugin</strong>，或通过 <strong>Configure Launchbar（配置快捷入口栏）-&gt; 添加脚本启动器</strong> 选择 <code>Quick Search Launcher Action</code>。</li>`,
     `</ol>`,
-    `<h2>配置说明 / Configuration</h2>`,
+    `<h2>配置与快捷键说明 / Configuration &amp; Shortcut</h2>`,
     `<ul>`,
-    `<li>搜索选项请在子节点 <strong>Quick Search Config</strong> 的 Promoted Attributes 面板中直接修改，修改后即时生效。</li>`,
-    `<li>唤起快捷键由 Trilium 原生 <strong>Script Launcher</strong> 统一管理（Configure Launchbar -&gt; Quick Search），避免重复配置。</li>`,
+    `<li>搜索选项请在子节点 <strong>Quick Search Config</strong> 的 Promoted Attributes 面板中修改，修改后即时生效。</li>`,
+    `<li><strong>重要</strong>：TriliumNext 的「选项 -&gt; 快捷键」仅包含系统内置动作，不包含脚本启动器。自定义唤起快捷键请前往 <strong>左侧快捷入口栏右键 -&gt; Configure Launchbar（配置快捷入口栏）-&gt; Quick Search</strong> 修改。</li>`,
     `</ul>`
   ].join("\n");
 }
@@ -280,7 +279,7 @@ export function buildTriliumZipPackage(
         title: "Trilium Quick Search",
         notePosition: 10,
         prefix: null,
-        isExpanded: true,
+        isExpanded: false,
         type: "text",
         mime: "text/html",
         attributes: [

@@ -5,7 +5,11 @@ import { PLUGIN_ID, PLUGIN_ROLES, TARGET_TRILIUM_VERSION } from "../src/core/con
 import { RecentHistoryStore } from "../src/core/history.js";
 import { buildUpgradePlan } from "../src/core/upgrade-planner.js";
 import { fetchBackendSnapshot } from "../src/plugin/backend-bridge.js";
-import type { TriliumBNote, TriliumFrontendApi } from "../src/plugin/trilium-api.js";
+import {
+  detectExistingQuickSearchLauncher,
+  fetchFrontendSnapshot
+} from "../src/plugin/frontend-bridge.js";
+import type { TriliumBNote, TriliumFNote, TriliumFrontendApi } from "../src/plugin/trilium-api.js";
 
 describe("Config attribute parsing", () => {
   it("falls back to defaults and clamps numeric ranges safely", () => {
@@ -285,6 +289,63 @@ describe("Serialized runOnBackend bridge isolation", () => {
 
     // Archived note is marked archived
     expect(byId.get("arch1")?.isArchived).toBe(true);
+  });
+
+  it("supports pure-frontend snapshot traversal and launcher detection when backendScriptingEnabled=false", async () => {
+    const makeFNote = (
+      noteId: string,
+      title: string,
+      opts: Partial<TriliumFNote> & { childIds?: string[]; labels?: Record<string, string>; relations?: Record<string, string> } = {}
+    ): TriliumFNote => {
+      const childIds = opts.childIds ?? [];
+      const labels = opts.labels ?? {};
+      const relations = opts.relations ?? {};
+      return {
+        noteId,
+        title,
+        type: opts.type ?? "text",
+        mime: opts.mime ?? "text/html",
+        isProtected: opts.isProtected ?? false,
+        isArchived: opts.isArchived ?? false,
+        isDeleted: opts.isDeleted ?? false,
+        getChildNoteIds: () => childIds,
+        getChildNotes: async () => childIds.map((id) => notesById.get(id)!).filter(Boolean),
+        getOwnedLabelValue: (k) => labels[k] ?? null,
+        getLabelValue: (k) => labels[k] ?? null,
+        getOwnedRelationValue: (k) => relations[k] ?? null,
+        getRelationValue: (k) => relations[k] ?? null,
+        isContentAvailable: opts.isContentAvailable ?? (() => true)
+      };
+    };
+
+    const notesById = new Map<string, TriliumFNote>();
+    notesById.set("root", makeFNote("root", "root", { childIds: ["f1", "_hidden"] }));
+    notesById.set("f1", makeFNote("f1", "开发笔记", { childIds: ["n1", "protLocked"] }));
+    notesById.set("n1", makeFNote("n1", "微信机器人开发"));
+    notesById.set(
+      "protLocked",
+      makeFNote("protLocked", "[protected]", { isProtected: true, isContentAvailable: () => false })
+    );
+    notesById.set(
+      "_lbVisibleLaunchers",
+      makeFNote("_lbVisibleLaunchers", "Visible", { childIds: ["al_tqsQuickSearch"] })
+    );
+    notesById.set("al_tqsQuickSearch", makeFNote("al_tqsQuickSearch", "Quick Search", { type: "launcher" }));
+
+    const mockFrontendApi = {
+      isBackendScriptingEnabled: () => false,
+      getNote: async (id: string) => notesById.get(id) ?? null,
+      getNotes: async (ids: string[]) => ids.map((id) => notesById.get(id)!).filter(Boolean),
+      searchForNotes: async () => []
+    } as unknown as TriliumFrontendApi;
+
+    const snap = await fetchFrontendSnapshot(mockFrontendApi);
+    expect(snap.notes.map((n) => n.noteId).sort()).toEqual(["f1", "n1"]);
+    expect(snap.notes.find((n) => n.noteId === "n1")?.pathDisplay).toBe("开发笔记");
+
+    const launcherCheck = await detectExistingQuickSearchLauncher(mockFrontendApi);
+    expect(launcherCheck.exists).toBe(true);
+    expect(launcherCheck.launcherNoteId).toBe("al_tqsQuickSearch");
   });
 });
 

@@ -1,8 +1,13 @@
+import { SEARCH_WORKER_CODE } from "virtual:search-worker-code";
 import { DEFAULT_CONFIG, parseConfigFromAttributes } from "../core/config.js";
-import { LOCAL_STORAGE_HISTORY_KEY, PLUGIN_ID, PLUGIN_VERSION } from "../core/constants.js";
+import {
+  DEFAULT_SHORTCUT,
+  FALLBACK_SHORTCUT_NAMESPACE,
+  LOCAL_STORAGE_HISTORY_KEY,
+  PLUGIN_ID,
+  PLUGIN_VERSION
+} from "../core/constants.js";
 import { RecentHistoryStore } from "../core/history.js";
-import { NoteSearchIndex } from "../core/index-store.js";
-import { clearPinyinCache } from "../core/pinyin.js";
 import { compareSemver } from "../core/semver.js";
 import type { QuickSearchConfig, SearchResultItem } from "../core/types.js";
 import {
@@ -11,14 +16,23 @@ import {
   fetchNotesByIds,
   saveHistoryToBackend
 } from "./backend-bridge.js";
+import {
+  detectExistingQuickSearchLauncher,
+  fetchFrontendConfigOnly,
+  fetchFrontendNotesByIds,
+  fetchFrontendSnapshot,
+  isBackendScriptingAvailable,
+  registerLaunchbarLauncher
+} from "./frontend-bridge.js";
 import { getUiStrings, isMacPlatform, resolveLocale } from "./i18n.js";
 import { QuickSearchModal, type OpenTargetMode } from "./modal.js";
+import { SearchEngineClient } from "./search-engine-client.js";
 import type {
+  QuickSearchPublicController,
   TriliumFNote,
   TriliumFrontendApi,
   TriliumLoadResults,
-  TriliumNoteContext,
-  QuickSearchPublicController
+  TriliumNoteContext
 } from "./trilium-api.js";
 
 class QuickSearchController {
@@ -26,7 +40,7 @@ class QuickSearchController {
   readonly instanceId: string;
   readonly version = PLUGIN_VERSION;
 
-  private readonly index = new NoteSearchIndex();
+  private readonly engine = new SearchEngineClient(SEARCH_WORKER_CODE);
   private history: RecentHistoryStore;
   private config: QuickSearchConfig = { ...DEFAULT_CONFIG };
   private modal: QuickSearchModal;
@@ -34,7 +48,10 @@ class QuickSearchController {
   private configNoteId: string | null = null;
   private historyNoteId: string | null = null;
   private pluginRootNoteId: string | null = null;
+  private launcherActionNoteIds = new Set<string>();
   private duplicateInstallCount = 1;
+  private hasNativeLauncher = false;
+  private fallbackShortcutBound = false;
 
   private progressProcessed = 0;
   private progressTotal = 0;
@@ -45,6 +62,7 @@ class QuickSearchController {
   private historySaveTimer: ReturnType<typeof setTimeout> | null = null;
   private incrementalRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   private fullRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+  private launcherCheckTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingNoteIds = new Set<string>();
   private lastRecordedNoteId: string | null = null;
   private lastRecordedAt = 0;
@@ -57,34 +75,100 @@ class QuickSearchController {
     this.modal = new QuickSearchModal({
       getConfig: () => this.config,
       getState: () => ({
-        isReady: this.index.isReady,
-        isBuilding: this.index.isBuilding,
+        isReady: this.engine.isReady,
+        isBuilding: this.engine.isBuilding,
         progressProcessed: this.progressProcessed,
         progressTotal: this.progressTotal,
-        indexedCount: this.index.size,
+        indexedCount: this.engine.size,
         errorMessage: this.errorMessage,
-        duplicateInstallCount: this.duplicateInstallCount
+        duplicateInstallCount: this.duplicateInstallCount,
+        hasNativeLauncher: this.hasNativeLauncher
       }),
       queryItems: (query) => this.queryItems(query),
       onOpenNote: (item, mode) => this.openNote(item, mode),
       onRebuildIndex: () => this.rebuildIndex(),
       onClearHistory: () => this.clearHistory(),
+      onAddToLaunchbar: () => this.addToLaunchbar(),
       onRetryInit: () => this.initializeIndex(true)
     });
 
-    // Record the currently active note on startup if available
-    try {
-      const active = this.frontendApi.getActiveContextNote?.();
-      if (active?.noteId) {
-        this.recordActiveNote(active.noteId);
+    // Defer lightweight shortcut/launcher check to next tick so startup paint is never delayed.
+    this.launcherCheckTimer = setTimeout(() => {
+      this.launcherCheckTimer = null;
+      if (!this.disposed) {
+        void this.syncShortcutAndLauncherState();
       }
-    } catch {
-      // ignore
-    }
+    }, 0);
   }
 
   private getStrings() {
     return getUiStrings(resolveLocale(this.config.language), isMacPlatform());
+  }
+
+  private setFallbackShortcut(enabled: boolean): void {
+    if (typeof this.frontendApi.bindGlobalShortcut !== "function") {
+      return;
+    }
+    if (enabled && !this.fallbackShortcutBound) {
+      this.frontendApi.bindGlobalShortcut(
+        DEFAULT_SHORTCUT,
+        () => this.toggle(),
+        FALLBACK_SHORTCUT_NAMESPACE
+      );
+      this.fallbackShortcutBound = true;
+    } else if (!enabled && this.fallbackShortcutBound) {
+      this.frontendApi.bindGlobalShortcut("", null, FALLBACK_SHORTCUT_NAMESPACE);
+      this.fallbackShortcutBound = false;
+    }
+  }
+
+  async syncShortcutAndLauncherState(): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+    try {
+      const status = await detectExistingQuickSearchLauncher(
+        this.frontendApi,
+        this.launcherActionNoteIds
+      );
+      if (this.disposed) {
+        return;
+      }
+      this.hasNativeLauncher = status.exists;
+      // Native Script Launcher owns the shortcut exclusively once present;
+      // bind fallback Ctrl+Shift+J only while no native launcher exists yet.
+      this.setFallbackShortcut(!status.exists);
+      if (this.modal.isOpen) {
+        this.modal.refresh();
+      }
+    } catch {
+      // If launcher inspection fails, ensure default shortcut still works.
+      this.setFallbackShortcut(true);
+    }
+  }
+
+  async addToLaunchbar(): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+    try {
+      const actionNoteId = Array.from(this.launcherActionNoteIds)[0] ?? null;
+      const ok = await registerLaunchbarLauncher(this.frontendApi, actionNoteId);
+      if (ok) {
+        if (typeof this.frontendApi.waitUntilSynced === "function") {
+          await this.frontendApi.waitUntilSynced();
+        }
+        await this.syncShortcutAndLauncherState();
+        this.frontendApi.showMessage(this.getStrings().addLauncherDone);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (typeof this.frontendApi.showError === "function") {
+        this.frontendApi.showError(msg);
+      } else {
+        this.frontendApi.showMessage(msg);
+      }
+    }
   }
 
   private loadLocalStorageHistory(): RecentHistoryStore {
@@ -114,12 +198,17 @@ class QuickSearchController {
     if (this.disposed) {
       return;
     }
+    // Never call runOnBackend when backend scripting is disabled, and avoid writing
+    // to backend note during initial app load before the plugin has been opened at least once.
+    if (!isBackendScriptingAvailable(this.frontendApi) || !this.historyNoteId) {
+      return;
+    }
     if (this.historySaveTimer) {
       clearTimeout(this.historySaveTimer);
     }
     this.historySaveTimer = setTimeout(() => {
       this.historySaveTimer = null;
-      if (this.disposed) {
+      if (this.disposed || !isBackendScriptingAvailable(this.frontendApi)) {
         return;
       }
       void saveHistoryToBackend(
@@ -136,7 +225,7 @@ class QuickSearchController {
         .catch(() => {
           // keep localStorage copy; do not disrupt user workflow
         });
-    }, 2000);
+    }, 10000);
   }
 
   recordActiveNote(noteId: string | null | undefined): void {
@@ -144,7 +233,6 @@ class QuickSearchController {
       return;
     }
     const now = Date.now();
-    // Deduplicate rapid duplicate activation callbacks for the same note
     if (this.lastRecordedNoteId === noteId && now - this.lastRecordedAt < 500) {
       return;
     }
@@ -157,8 +245,6 @@ class QuickSearchController {
   }
 
   private async tryMergeNativeRecentNotes(): Promise<void> {
-    // Defensive feature detection: if a future TriliumNext version exposes a public
-    // frontend API for native recent notes, merge it cleanly without touching SQLite.
     if (typeof this.frontendApi.getRecentNotes !== "function") {
       return;
     }
@@ -203,7 +289,16 @@ class QuickSearchController {
       }
 
       try {
-        const snapshot = await fetchBackendSnapshot(this.frontendApi);
+        const useBackend = isBackendScriptingAvailable(this.frontendApi);
+        const snapshot = useBackend
+          ? await fetchBackendSnapshot(this.frontendApi)
+          : await fetchFrontendSnapshot(this.frontendApi, (loaded) => {
+              this.progressProcessed = loaded;
+              if (this.modal.isOpen) {
+                this.modal.refresh();
+              }
+            });
+
         if (this.disposed) {
           return;
         }
@@ -213,6 +308,13 @@ class QuickSearchController {
         this.historyNoteId = snapshot.historyNoteId;
         this.pluginRootNoteId = snapshot.pluginRootNoteId;
         this.duplicateInstallCount = snapshot.duplicateInstallCount;
+        if ("launcherActionNoteIds" in snapshot && Array.isArray(snapshot.launcherActionNoteIds)) {
+          for (const id of snapshot.launcherActionNoteIds) {
+            this.launcherActionNoteIds.add(id);
+          }
+        }
+
+        void this.syncShortcutAndLauncherState();
 
         if (snapshot.historyJson) {
           const remoteHistory = RecentHistoryStore.deserialize(
@@ -225,8 +327,8 @@ class QuickSearchController {
         await this.tryMergeNativeRecentNotes();
 
         this.progressTotal = snapshot.notes.length;
-        const completed = await this.index.replaceAllAsync(snapshot.notes, {
-          chunkSize: 250,
+        const result = await this.engine.replaceAll(snapshot.notes, {
+          chunkSize: 300,
           onProgress: ({ processed, total }) => {
             this.progressProcessed = processed;
             this.progressTotal = total;
@@ -236,8 +338,8 @@ class QuickSearchController {
           }
         });
 
-        if (completed && !this.disposed) {
-          const validIds = this.index.getAllNoteIds();
+        if (result.completed && !this.disposed) {
+          const validIds = new Set(result.noteIds);
           if (this.history.pruneDeleted(validIds)) {
             this.schedulePersistHistory();
           } else {
@@ -263,7 +365,7 @@ class QuickSearchController {
       return;
     }
     this.modal.open();
-    if (!this.index.isReady && !this.initPromise) {
+    if (!this.engine.isReady && !this.initPromise) {
       void this.initializeIndex(false);
     }
   }
@@ -284,12 +386,11 @@ class QuickSearchController {
     if (this.disposed) {
       return;
     }
-    clearPinyinCache();
-    this.index.clear();
+    await this.engine.clear();
     await this.initializeIndex(true);
     const strings = this.getStrings();
     if (!this.errorMessage) {
-      this.frontendApi.showMessage(strings.rebuildIndexDone(this.index.size));
+      this.frontendApi.showMessage(strings.rebuildIndexDone(this.engine.size));
     }
   }
 
@@ -303,15 +404,17 @@ class QuickSearchController {
     }
     this.history.clear();
     this.saveLocalStorageHistory();
-    try {
-      await saveHistoryToBackend(
-        this.frontendApi,
-        this.historyNoteId,
-        this.pluginRootNoteId,
-        this.history.serialize()
-      );
-    } catch {
-      // ignore backend failure; local history is cleared
+    if (isBackendScriptingAvailable(this.frontendApi)) {
+      try {
+        await saveHistoryToBackend(
+          this.frontendApi,
+          this.historyNoteId,
+          this.pluginRootNoteId,
+          this.history.serialize()
+        );
+      } catch {
+        // ignore backend failure; local history is cleared
+      }
     }
     const strings = this.getStrings();
     this.frontendApi.showMessage(strings.clearHistoryDone);
@@ -325,7 +428,9 @@ class QuickSearchController {
       return;
     }
     try {
-      const res = await fetchBackendConfigOnly(this.frontendApi, this.configNoteId);
+      const res = isBackendScriptingAvailable(this.frontendApi)
+        ? await fetchBackendConfigOnly(this.frontendApi, this.configNoteId)
+        : await fetchFrontendConfigOnly(this.frontendApi, this.configNoteId);
       this.configNoteId = res.configNoteId;
       this.config = parseConfigFromAttributes(res.configAttrs);
       if (this.modal.isOpen) {
@@ -347,7 +452,16 @@ class QuickSearchController {
     const attrRows =
       typeof loadResults.getAttributeRows === "function" ? loadResults.getAttributeRows() : [];
 
-    // 1. Live config reload if Quick Search Config note or its attributes changed
+    // 1. Re-check native launcher state whenever Launchbar containers change
+    const launchbarTouched = branchRows.some(
+      (b) =>
+        b.parentNoteId === "_lbVisibleLaunchers" || b.parentNoteId === "_lbAvailableLaunchers"
+    );
+    if (launchbarTouched) {
+      void this.syncShortcutAndLauncherState();
+    }
+
+    // 2. Live config reload if Quick Search Config note or its attributes changed
     const configTouched =
       (this.configNoteId &&
         typeof loadResults.isNoteReloaded === "function" &&
@@ -359,12 +473,12 @@ class QuickSearchController {
       void this.reloadConfig();
     }
 
-    // If index has not been lazily built yet, no need to update it now.
-    if (!this.index.isReady) {
+    // If index has not been lazily built yet, do ZERO index work.
+    if (!this.engine.isReady) {
       return;
     }
 
-    // 2. Ignore our own history note updates to avoid self-refresh loops
+    // 3. Ignore our own history note updates & hidden system notes
     const relevantNoteIds = new Set<string>();
     for (const row of noteRows) {
       if (!row.noteId || row.noteId === this.historyNoteId || row.noteId.startsWith("_")) {
@@ -383,8 +497,15 @@ class QuickSearchController {
       }
     }
 
-    // Branch changes (move / clone / delete / sync subtree) can change descendant pathDisplay
-    if (branchRows.length > 0 || relevantNoteIds.size > 25) {
+    const visibleBranchChanges = branchRows.filter(
+      (b) =>
+        b.noteId &&
+        !b.noteId.startsWith("_") &&
+        b.parentNoteId !== "_lbVisibleLaunchers" &&
+        b.parentNoteId !== "_lbAvailableLaunchers"
+    );
+
+    if (visibleBranchChanges.length > 0 || relevantNoteIds.size > 25) {
       this.scheduleFullRefresh();
       return;
     }
@@ -409,19 +530,25 @@ class QuickSearchController {
       const ids = Array.from(this.pendingNoteIds);
       this.pendingNoteIds.clear();
 
-      void fetchNotesByIds(this.frontendApi, ids)
-        .then(({ updated, removedIds }) => {
+      const fetcher = isBackendScriptingAvailable(this.frontendApi)
+        ? fetchNotesByIds(this.frontendApi, ids)
+        : fetchFrontendNotesByIds(this.frontendApi, ids);
+
+      void fetcher
+        .then(async ({ updated, removedIds }) => {
           if (this.disposed) {
             return;
           }
           let historyChanged = false;
-          for (const rec of updated) {
-            this.index.upsertNote(rec);
+          if (updated.length > 0) {
+            await this.engine.upsertNotes(updated);
           }
-          for (const removedId of removedIds) {
-            this.index.removeNote(removedId);
-            if (this.history.removeNote(removedId)) {
-              historyChanged = true;
+          if (removedIds.length > 0) {
+            await this.engine.removeNotes(removedIds);
+            for (const removedId of removedIds) {
+              if (this.history.removeNote(removedId)) {
+                historyChanged = true;
+              }
             }
           }
           if (historyChanged) {
@@ -432,10 +559,9 @@ class QuickSearchController {
           }
         })
         .catch(() => {
-          // fallback to full refresh on error
           this.scheduleFullRefresh();
         });
-    }, 250);
+    }, 300);
   }
 
   private scheduleFullRefresh(): void {
@@ -447,14 +573,14 @@ class QuickSearchController {
       if (!this.disposed) {
         void this.initializeIndex(true);
       }
-    }, 600);
+    }, 800);
   }
 
-  private queryItems(query: string): SearchResultItem[] {
+  private async queryItems(query: string): Promise<SearchResultItem[]> {
     if (!query.trim()) {
-      return this.index.getRecentResults(this.history.getEntries(), this.config);
+      return this.engine.getRecentResults(this.history.getEntries(), this.config);
     }
-    return this.index.search(query, this.config, this.history.toTimestampMap());
+    return this.engine.search(query, this.config, this.history.getEntries());
   }
 
   private async openNote(item: SearchResultItem, mode: OpenTargetMode): Promise<void> {
@@ -490,11 +616,12 @@ class QuickSearchController {
       reloadConfig: () => this.reloadConfig(),
       getStatus: () => ({
         version: this.version,
-        indexedCount: this.index.size,
-        isReady: this.index.isReady,
-        isBuilding: this.index.isBuilding,
+        indexedCount: this.engine.size,
+        isReady: this.engine.isReady,
+        isBuilding: this.engine.isBuilding,
         recentCount: this.history.getEntries().length,
-        duplicateInstallCount: this.duplicateInstallCount
+        duplicateInstallCount: this.duplicateInstallCount,
+        workerMode: this.engine.mode
       }),
       dispose: () => this.dispose()
     };
@@ -502,7 +629,13 @@ class QuickSearchController {
 
   dispose(): void {
     this.disposed = true;
+    this.setFallbackShortcut(false);
+    this.engine.dispose();
     this.modal.close(false);
+    if (this.launcherCheckTimer) {
+      clearTimeout(this.launcherCheckTimer);
+      this.launcherCheckTimer = null;
+    }
     if (this.historySaveTimer) {
       clearTimeout(this.historySaveTimer);
       this.historySaveTimer = null;
@@ -524,7 +657,6 @@ class QuickSearchController {
 function registerController(frontendApi: TriliumFrontendApi): QuickSearchController | null {
   const existing = window.__triliumQuickSearch;
   if (existing) {
-    // Only take over if this runtime is strictly newer than the active singleton
     if (compareSemver(PLUGIN_VERSION, existing.version) <= 0) {
       return null;
     }
@@ -559,8 +691,9 @@ if (frontendApi && typeof frontendApi.NoteContextAwareWidget === "function") {
       }
     }
 
+    // Mount once in left-pane instead of per-tab center-pane so opening notes never incurs extra widget mounts.
     get parentWidget(): string {
-      return "center-pane";
+      return "left-pane";
     }
 
     get position(): number {
@@ -626,7 +759,6 @@ if (frontendApi && typeof frontendApi.NoteContextAwareWidget === "function") {
     }
   }
 
-  // Export widget instance for Trilium's #widget loader
   if (typeof module !== "undefined" && module.exports) {
     module.exports = new TriliumQuickSearchWidget();
   }

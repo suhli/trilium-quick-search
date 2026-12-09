@@ -16,10 +16,24 @@ export interface TriliumFNote {
   isProtected?: boolean;
   isArchived?: boolean;
   isDeleted?: boolean;
+  dateModified?: string;
+  utcDateModified?: string;
+  dateCreated?: string;
+  utcDateCreated?: string;
   getIcon?: () => string;
   getLabelValue?: (name: string) => string | null;
   getOwnedLabelValue?: (name: string) => string | null;
-  getBestNotePathString?: () => string;
+  getOwnedRelationValue?: (name: string) => string | null;
+  getRelationValue?: (name: string) => string | null;
+  hasLabel?: (name: string) => boolean;
+  getChildNoteIds?: () => string[];
+  getChildNotes?: () => Promise<TriliumFNote[]>;
+  getParentNoteIds?: () => string[];
+  getBestNotePath?: (hoistedNoteId?: string) => string[];
+  getBestNotePathString?: (hoistedNoteId?: string) => string;
+  isHiddenCompletely?: () => boolean;
+  isContentAvailable?: () => boolean;
+  getBlob?: () => Promise<{ content?: string | null } | null>;
 }
 
 export interface TriliumNoteContext {
@@ -79,6 +93,21 @@ export interface TriliumFrontendApi {
   getActiveContextNote: () => TriliumFNote | null | undefined;
   getActiveContextNotePath?: () => string | null | undefined;
   getNote?: (noteId: string) => Promise<TriliumFNote | null> | TriliumFNote | null;
+  getNotes?: (noteIds: string[], silentNotFoundError?: boolean) => Promise<TriliumFNote[]>;
+  searchForNotes?: (searchString: string) => Promise<TriliumFNote[]>;
+  isBackendScriptingEnabled?: () => boolean;
+  bindGlobalShortcut?: (
+    keyboardShortcut: string,
+    handler: ((e: KeyboardEvent) => void) | null,
+    namespace?: string | null
+  ) => unknown;
+  addButtonToToolbar?: (opts: {
+    id: string;
+    title: string;
+    icon: string;
+    shortcut: string;
+    action: () => void;
+  }) => Promise<void> | void;
   getRecentNotes?: () => Promise<Array<{ noteId: string; utcDateCreated?: string; lastOpenedAt?: number }>>;
   runOnBackend: <TResult, TParams extends unknown[] = unknown[]>(
     fn: (...args: TParams) => TResult,
@@ -152,7 +181,7 @@ export interface TriliumBackendApi {
     keyboardShortcut?: string;
     scriptNoteId?: string;
     targetNoteId?: string;
-  }) => unknown;
+  }) => { note?: TriliumBNote } | unknown;
   log: (message: string) => void;
 }
 
@@ -172,6 +201,7 @@ export interface QuickSearchPublicController {
     isBuilding: boolean;
     recentCount: number;
     duplicateInstallCount: number;
+    workerMode: "web-worker" | "inline-fallback" | "uninitialized";
   };
   dispose: () => void;
 }

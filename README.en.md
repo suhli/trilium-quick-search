@@ -2,7 +2,7 @@
 
 [中文文档](./README.md)
 
-**Trilium Quick Search** (`trilium-quick-search` `v0.1.0`) is an enhanced quick note-title search plugin for **TriliumNext `0.108.0` and newer**. Built exclusively on Trilium's native Script, Widget (`#widget`), Script Launcher, and Promoted Attributes mechanisms, it provides a standalone Jump-to-Note-style modal with Chinese, case-insensitive English, full Pinyin, Pinyin initials, mixed, fuzzy, and polyphone title search.
+**Trilium Quick Search** (`trilium-quick-search` `v0.1.1`) is an enhanced quick note-title search plugin for **TriliumNext `0.108.0` and newer**. Built exclusively on Trilium's native Script, Widget (`#widget`), Script Launcher, and Promoted Attributes mechanisms, it provides a standalone Jump-to-Note-style modal with Chinese, case-insensitive English, full Pinyin, Pinyin initials, mixed, fuzzy, and polyphone title search.
 
 - **Zero Trilium forks, zero core edits, zero hooks into native search, zero database schema changes, and zero metadata written to user notes.**
 - **100% offline runtime**: `pinyin-pro` and all dependencies are bundled locally with no CDN or external network requests.
@@ -22,9 +22,10 @@
   - Polyphone support (contextual reading prioritized + alternative readings, plus `ü` / `v` / `u` aliases)
   - Character-accurate match highlighting
   - Relevance-first ranking (Exact > Prefix > Substring > Full Pinyin > Mixed/Initials > Fuzzy) with recency as a secondary tie-breaking boost
-- **Indexing & Performance**:
-  - Lazy, chunked asynchronous title indexing on first open so the UI never freezes
+- **Multi-Threaded Indexing & Performance**:
+  - **Inline Frontend `Web Worker`**: Lazily spawns a dedicated background OS thread on first open to run `pinyin-pro` tokenization, title indexing, and search completely off the UI thread (zero dictionary parse cost on Trilium startup); automatically falls back to chunked async execution if a strict reverse-proxy CSP blocks `blob:` workers
   - Incremental invalidation and updates via official `entitiesReloadedEvent` on note create, rename, move, delete, and sync (reusing cached Pinyin tokens whenever a title is unchanged)
+  - Automatically adapts to `backendScriptingEnabled` (single-RTT backend snapshot when enabled; pure-frontend batched `api.getNotes()` traversal out of the box when disabled)
   - Proper handling of cloned notes (deduplicated with clone count badge), archived notes (excluded by default; optionally included with lower rank and badge), and protected notes (strictly respecting Trilium's Protected Session access boundary)
 - **Recently Opened Notes**:
   - Displays recently opened notes in reverse chronological order when the query is empty (deduplicated and pruned when notes are deleted)
@@ -36,9 +37,9 @@
 
 ### 2.1 Import the Plugin ZIP
 
-1. Download `trilium-quick-search-v0.1.0.zip` from GitHub Releases (or build locally via `pnpm run build` to generate it under `dist/`).
+1. Download `trilium-quick-search-v0.1.1.zip` from GitHub Releases (or build locally via `pnpm run build` to generate it under `dist/`).
 2. In Trilium's note tree, right-click any parent folder and select **Import into note**.
-3. Choose `trilium-quick-search-v0.1.0.zip`.
+3. Choose `trilium-quick-search-v0.1.1.zip`.
 4. **Important**: **Uncheck `Safe import`** in the import dialog (Trilium's safe import strips `#widget` and executable script attributes), then click **Import**.
 
 Importing creates the complete `Trilium Quick Search` subtree automatically — no manual script creation or copy-pasting required:
@@ -52,17 +53,22 @@ Importing creates the complete `Trilium Quick Search` subtree automatically — 
   - `Clear Recent History` (manual recent history cleanup action)
   - `Quick Search History` (plugin-owned JSON history storage note)
 
-### 2.2 Run Setup & Reload
+### 2.2 Activate & Add to Launchbar
 
-1. Open `Trilium Quick Search -> Setup & Upgrade Plugin` and click **Execute** in the top-right corner.
-   - This ensures all promoted config definitions exist and automatically registers the native Script Launcher (default shortcut `Ctrl+Shift+J`) when `api.createOrUpdateLauncher` is supported.
-2. Reload Trilium (`Ctrl+R` / `Cmd+R`) so the `#widget` runtime activates.
+1. Reload Trilium (`Ctrl+R` / `Cmd+R`) after importing so the `#widget` runtime activates.
+2. **Works out of the box (even with `backendScriptingEnabled=false`)**: TriliumNext `0.108.0` disables backend scripting by default; this plugin automatically falls back to a pure-frontend mode and binds the default `Ctrl+Shift+J` shortcut automatically until a native Launchbar Script Launcher is added.
+3. Add the Quick Search icon to the Launchbar using any of these options:
+   - **One-click inside the modal (recommended, no backend scripting needed)**: Press `Ctrl+Shift+J` and click **Add to Launchbar** in the banner.
+   - **Setup/Upgrade script (when `backendScriptingEnabled=true`)**: Open `Trilium Quick Search -> Setup & Upgrade Plugin` and click **Execute**.
+   - **Manual UI setup**: Follow Section 3 below via **Configure Launchbar**.
 
 ---
 
 ## 3. Adding to the Launchbar
 
-If `Setup & Upgrade Plugin` created the launcher automatically, the **Quick Search** icon appears in the left launchbar. To add or adjust it manually:
+> **Important**: In TriliumNext `0.108.0`, **Options -> Shortcuts** only lists built-in Trilium actions — it does **not** list Script Launchers. Manage the Quick Search launcher icon and shortcut in **Configure Launchbar**.
+
+To add or adjust it manually:
 
 1. Right-click the left launchbar (or open the global menu) and choose **Configure Launchbar**.
 2. Under **Visible launchers**, click **Add a script launcher**.
@@ -70,7 +76,9 @@ If `Setup & Upgrade Plugin` created the launcher automatically, the **Quick Sear
    - **Title**: `Quick Search`
    - **Icon**: `bx-search-alt` (recommended)
    - **Script**: select `Quick Search Launcher Action`
-   - **Keyboard shortcut**: `ctrl+shift+j` (does not override native `Ctrl+J`)
+   - **Keyboard shortcut**: `ctrl+shift+j` (does not override native `Ctrl+J`; **note that Chrome/Edge Web clients reserve `Ctrl+Shift+J` for DevTools Console — rebind to e.g. `alt+k` or `ctrl+shift+k` in Configure Launchbar on Web**)
+
+> As soon as a native Quick Search Script Launcher exists in the Launchbar, the runtime automatically unbinds its fallback shortcut so the Script Launcher remains the single source of truth.
 
 ---
 
@@ -193,8 +201,8 @@ pnpm run build
 Build outputs are written to `dist/` (kept separate from `src/`):
 
 - `dist/scripts/*.js` — compiled Trilium frontend/backend bundles
-- `dist/trilium-quick-search-v0.1.0.zip` — ready-to-import Trilium ZIP archive
-- `dist/trilium-quick-search-v0.1.0.zip.sha256` — SHA256 checksum
+- `dist/trilium-quick-search-v0.1.1.zip` — ready-to-import Trilium ZIP archive
+- `dist/trilium-quick-search-v0.1.1.zip.sha256` — SHA256 checksum
 
 ### Automated Releases (GitHub Actions)
 

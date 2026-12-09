@@ -14,11 +14,13 @@ export interface ModalCallbacks {
     indexedCount: number;
     errorMessage: string | null;
     duplicateInstallCount: number;
+    hasNativeLauncher: boolean;
   };
-  queryItems: (query: string) => SearchResultItem[];
+  queryItems: (query: string) => Promise<SearchResultItem[]>;
   onOpenNote: (item: SearchResultItem, mode: OpenTargetMode) => Promise<void>;
   onRebuildIndex: () => Promise<void>;
   onClearHistory: () => Promise<void>;
+  onAddToLaunchbar: () => Promise<void>;
   onRetryInit: () => Promise<void>;
   onClosed?: () => void;
 }
@@ -67,6 +69,7 @@ export class QuickSearchModal {
 
   private items: SearchResultItem[] = [];
   private selectedIndex = 0;
+  private renderSeq = 0;
   private isOpenFlag = false;
   private isComposing = false;
   private lastCompositionEndAt = 0;
@@ -141,6 +144,7 @@ export class QuickSearchModal {
     this.footerEl = null;
     this.items = [];
     this.selectedIndex = 0;
+    this.renderSeq += 1;
 
     if (restoreFocus && this.previousFocusedEl && document.contains(this.previousFocusedEl)) {
       try {
@@ -167,12 +171,24 @@ export class QuickSearchModal {
     }
 
     this.renderBanners(strings);
-    this.items = this.callbacks.queryItems(query);
-    if (this.selectedIndex >= this.items.length) {
-      this.selectedIndex = Math.max(0, this.items.length - 1);
-    }
-    this.renderSectionAndList(query, strings);
     this.renderFooter(strings);
+
+    const seq = ++this.renderSeq;
+    void this.callbacks
+      .queryItems(query)
+      .then((results) => {
+        if (!this.isOpenFlag || seq !== this.renderSeq) {
+          return;
+        }
+        this.items = results;
+        if (this.selectedIndex >= this.items.length) {
+          this.selectedIndex = Math.max(0, this.items.length - 1);
+        }
+        this.renderSectionAndList(query, this.getStrings());
+      })
+      .catch(() => {
+        // errors are surfaced through controller state/banners
+      });
   }
 
   private mountDom(): void {
@@ -465,6 +481,23 @@ export class QuickSearchModal {
       warnBanner.className = "tqs-banner tqs-banner--warning";
       warnBanner.textContent = strings.duplicateWarning;
       this.bannerAreaEl.appendChild(warnBanner);
+    }
+
+    if (!state.hasNativeLauncher && !state.errorMessage) {
+      const launcherBanner = document.createElement("div");
+      launcherBanner.className = "tqs-banner";
+      const text = document.createElement("span");
+      text.textContent = strings.launcherMissingBanner;
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "tqs-retry-btn";
+      addBtn.textContent = strings.addLauncherButton;
+      addBtn.addEventListener("click", () => {
+        void this.callbacks.onAddToLaunchbar().then(() => this.refresh());
+      });
+      launcherBanner.appendChild(text);
+      launcherBanner.appendChild(addBtn);
+      this.bannerAreaEl.appendChild(launcherBanner);
     }
   }
 

@@ -2,7 +2,7 @@
 
 [English Documentation](./README.en.md)
 
-**Trilium Quick Search**（`trilium-quick-search` `v0.1.0`）是一款面向 **TriliumNext `0.108.0` 及后续版本** 的增强型笔记标题快速搜索插件。基于 Trilium 原生 Script、Widget（`#widget`）、Script Launcher 与 Promoted Attributes 机制构建，提供类原生 Jump to Note 风格的独立快速搜索弹窗，支持中文、英文、拼音全拼、拼音首字母、中英数混合、模糊匹配及多音字搜索。
+**Trilium Quick Search**（`trilium-quick-search` `v0.1.1`）是一款面向 **TriliumNext `0.108.0` 及后续版本** 的增强型笔记标题快速搜索插件。基于 Trilium 原生 Script、Widget（`#widget`）、Script Launcher 与 Promoted Attributes 机制构建，提供类原生 Jump to Note 风格的独立快速搜索弹窗，支持中文、英文、拼音全拼、拼音首字母、中英数混合、模糊匹配及多音字搜索。
 
 - **不 fork Trilium，不修改 Trilium 源码，不 Hook 原生搜索组件，不修改数据库结构，不向用户笔记写入任何拼音标签或索引数据。**
 - **完全离线运行**：`pinyin-pro` 等依赖全部本地打包，不依赖 CDN 或第三方网络服务。
@@ -22,9 +22,10 @@
   - 多音字处理（上下文优先 + 多读音备选，兼容 `ü` / `v` / `u`）
   - 精确字符级匹配高亮
   - 相关性优先排序（精确 > 前缀 > 子串 > 全拼 > 混合/首字母 > 模糊），最近打开时间作为辅助排序权重
-- **性能与增量更新**：
-  - 首次打开搜索弹窗时分片异步建立标题索引，不长时间阻塞 UI
+- **性能与多线程增量索引**：
+  - **前端内联 `Web Worker` 多线程索引与搜索**：首次打开弹窗时懒启动后台线程运行 `pinyin-pro` 建索引与匹配排序，主线程零阻塞、Trilium 启动零拼音字典解析开销；若反代 CSP 限制 `blob:` Worker，自动无缝降级为主线程分片异步模式
   - 监听 Trilium 官方 `entitiesReloadedEvent`，在笔记新增、删除、重命名、移动、同步更新后自动增量更新/刷新索引，标题未变时复用已有拼音缓存
+  - 自动适配 `backendScriptingEnabled`：开启后端脚本时单次快照拉取，默认关闭时自动降级为纯前端分批拉取（开箱可用）
   - 正确处理克隆笔记（聚合去重并标注克隆次数）、归档笔记（默认排除，可配置包含并降权标注）与受保护笔记（严格遵循 Trilium Protected Session 访问控制）
 - **最近打开列表**：
   - 搜索框为空时展示最近打开笔记（倒序、去重、自动清理已删除笔记）
@@ -36,9 +37,9 @@
 
 ### 2.1 导入插件 ZIP
 
-1. 从 GitHub Releases 下载最新发布的 `trilium-quick-search-v0.1.0.zip`（或本地执行 `pnpm run build` 在 `dist/` 目录生成）。
+1. 从 GitHub Releases 下载最新发布的 `trilium-quick-search-v0.1.1.zip`（或本地执行 `pnpm run build` 在 `dist/` 目录生成）。
 2. 在 Trilium 笔记树中右键任意父节点（例如你的插件或工具目录），选择 **Import into note（导入到笔记）**。
-3. 选择 `trilium-quick-search-v0.1.0.zip`。
+3. 选择 `trilium-quick-search-v0.1.1.zip`。
 4. **重要**：在导入弹窗中**取消勾选 `Safe import`（安全导入）**（Trilium 的安全导入会剥离 `#widget` 与脚本执行能力），然后点击 **Import**。
 
 导入后会生成完整的 `Trilium Quick Search` 插件子树，无需手动创建脚本笔记或复制粘贴 JavaScript：
@@ -52,17 +53,22 @@
   - `Clear Recent History`（手动清除最近打开历史脚本）
   - `Quick Search History`（插件独立访问历史数据笔记）
 
-### 2.2 运行初始化脚本并启用
+### 2.2 启用并添加快捷入口
 
-1. 打开 `Trilium Quick Search -> Setup & Upgrade Plugin`，点击右上角 **Execute（运行）**。
-   - 脚本会校验配置项定义，并在当前 TriliumNext 版本提供 `api.createOrUpdateLauncher` 时自动注册快捷入口与默认快捷键 `Ctrl+Shift+J`。
-2. 按 `Ctrl+R`（macOS 为 `Cmd+R`）刷新 Trilium 界面，使 `#widget` 运行时生效。
+1. 导入完成后，直接按 `Ctrl+R`（macOS 为 `Cmd+R`）刷新 Trilium 界面使 `#widget` 生效。
+2. **开箱即用（无需开启后端脚本）**：TriliumNext `0.108.0` 默认关闭 `backendScriptingEnabled`，本插件已支持**纯前端模式**自动回退。刷新后未添加快捷入口图标时会自动绑定默认快捷键 `Ctrl+Shift+J`，直接按键即可唤起搜索弹窗。
+3. 添加左侧快捷入口栏图标（以下任选一种方式）：
+   - **一键添加（推荐，无需开启后端脚本）**：按 `Ctrl+Shift+J` 打开搜索弹窗，点击顶部提示栏中的 **添加到快捷入口栏** 按钮；
+   - **运行初始化/升级脚本（需开启 `backendScriptingEnabled`）**：打开 `Trilium Quick Search -> Setup & Upgrade Plugin` 并点击右上角 **Execute（运行）**；
+   - **手动配置**：参见下方第 3 节通过 `Configure Launchbar` 手动添加。
 
 ---
 
 ## 3. 添加到快捷入口栏（Launchbar）
 
-如果 `Setup & Upgrade Plugin` 已自动创建快捷入口，左侧快捷入口栏会出现 **Quick Search** 图标；如果你的 TriliumNext 实例未自动创建，或希望手动调整位置，请按以下步骤操作：
+> **重要说明**：在 TriliumNext `0.108.0` 中，**「选项（Options）-> 快捷键（Shortcuts）」只展示 Trilium 内置核心动作，不会显示插件或 Script Launcher**。插件的快捷入口与快捷键统一在 **Configure Launchbar（配置快捷入口栏）** 中管理。
+
+如需手动添加或调整位置：
 
 1. 在左侧快捷入口栏右键（或打开左上角主菜单），选择 **Configure Launchbar（配置快捷入口栏）**。
 2. 在 **Visible launchers** 下点击 **Add a script launcher（添加脚本启动器）**。
@@ -70,7 +76,9 @@
    - **Title**：`Quick Search`
    - **Icon**：推荐 `bx-search-alt`
    - **Script**：选择 `Quick Search Launcher Action` 笔记
-   - **Keyboard shortcut**：设置为 `ctrl+shift+j`（默认不接管原生 `Ctrl+J`）
+   - **Keyboard shortcut**：设置为 `ctrl+shift+j`（默认不接管原生 `Ctrl+J`；**Web 端 Chrome/Edge 浏览器会优先拦截 `Ctrl+Shift+J` 打开开发者控制台，Web 端建议改为 `alt+k` 或 `ctrl+shift+k`**）
+
+> 一旦检测到快捷入口栏中已存在 Quick Search Script Launcher，插件会自动卸载内置默认快捷键回退绑定，将快捷键控制权完全交由原生 Script Launcher，避免出现两套快捷键配置。
 
 ---
 
@@ -193,8 +201,8 @@ pnpm run build
 构建产物位于 `dist/`（源码与产物完全分离）：
 
 - `dist/scripts/*.js`：打包后的各 Trilium 脚本源码
-- `dist/trilium-quick-search-v0.1.0.zip`：可直接导入 TriliumNext 的插件安装包
-- `dist/trilium-quick-search-v0.1.0.zip.sha256`：校验文件
+- `dist/trilium-quick-search-v0.1.1.zip`：可直接导入 TriliumNext 的插件安装包
+- `dist/trilium-quick-search-v0.1.1.zip.sha256`：校验文件
 
 ### 自动发布（GitHub Actions）
 
